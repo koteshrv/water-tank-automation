@@ -2,6 +2,11 @@
 
 Home water-tank automation built on ESPHome and Home Assistant. Two NodeMCU (ESP8266) boards watch a rooftop tank and a borewell, and start and stop the pumps on tank level, with hard runtime limits that still work when Wi-Fi or Home Assistant is down.
 
+> **Status:** this has been running at home for about a year and a half, and I've now open-sourced it. The first
+> version powered the probes continuously and the common probe corroded quickly. Pulsing the supply (a short read
+> every few seconds) fixed that, and I've made a few upgrades since: runtime limits and a cooldown on the pumps,
+> pump current and voltage monitoring, and alerts. The code here is the current, working version.
+
 ![Home Assistant water dashboard](docs/images/dashboard.jpg)
 
 ## What it does
