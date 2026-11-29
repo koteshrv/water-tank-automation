@@ -1,0 +1,442 @@
+esphome:
+  name: "bore--motor"
+  friendly_name: Bore - Motor
+  on_boot:
+    priority: -100
+    then:
+      - switch.turn_off: bore_start
+      - switch.turn_off: bore_stop
+      - switch.turn_off: water_motor
+
+esp8266:
+  board: nodemcuv2
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  homeassistant_services: true   # needed for homeassistant.event (limit alerts)
+  encryption:
+    key: !secret api_key_bore_motor
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi3_ssid
+  password: !secret wifi3_password
+
+
+
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Bore--Motor"
+    password: !secret ap_password
+
+captive_portal:
+
+globals:
+  - id: bore_state
+    type: bool
+    restore_value: yes
+    initial_value: 'false'
+  - id: water_source
+    type: std::string
+    initial_value: '"OFF"'
+  - id: bore_source
+    type: std::string
+    initial_value: '"OFF"'
+  - id: bore_mins        # consecutive minutes bore current >= 3 A (counts manual starts too)
+    type: int
+    initial_value: '0'
+  - id: bore_limit_fired # true once the limit stop sequence ran for this run
+    type: bool
+    initial_value: 'false'
+  - id: bore_cool_left   # minutes of the 1 h post-run cooldown still remaining
+    type: int
+    initial_value: '0'
+  - id: water_mins       # consecutive minutes water-motor relay is on
+    type: int
+    initial_value: '0'
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: D4
+      mode: INPUT_PULLUP
+      inverted: true
+    id: motor_switch
+    internal: true
+    name: "Water Motor Manual Switch"
+    on_press:
+      then:
+        - globals.set:
+            id: water_source
+            value: '"Manual"'
+        - switch.toggle: water_motor
+
+
+
+
+output:
+  - platform: gpio
+    pin: D3
+    id: led_water_motor
+
+light:
+  - platform: binary
+    output: led_water_motor
+    id: motor_led
+    name: "Motor LED"
+
+switch:
+  - platform: gpio
+    pin:
+      number: D5
+      inverted: true
+      mode:
+        output: true
+        open_drain: true
+    id: water_motor
+    name: "Water Motor"
+    restore_mode: ALWAYS_OFF
+    on_turn_on:
+      then:
+        - light.turn_on: motor_led
+        - lambda: |-
+            if (id(water_source) == "OFF") {
+              id(water_source) = "Home Assistant";
+            }
+        - text_sensor.template.publish:
+            id: water_motor_source
+            state: !lambda 'return id(water_source);'
+    on_turn_off:
+      then:
+        - light.turn_off: motor_led
+        - globals.set:
+            id: water_source
+            value: '"OFF"'
+        - text_sensor.template.publish:
+            id: water_motor_source
+            state: !lambda 'return id(water_source);'
+
+
+
+
+  - platform: gpio
+    pin:
+      number: D7
+      inverted: true
+      mode:
+        output: true
+        open_drain: true
+    restore_mode: ALWAYS_OFF
+    id: bore_start
+    internal: true
+    name: "Borewell Start"
+    on_turn_on:
+      then:
+        - delay: 1s
+        - switch.turn_off: bore_start
+
+  - platform: gpio
+    pin:
+      number: D6
+      inverted: true
+      mode:
+        output: true
+        open_drain: true
+    restore_mode: ALWAYS_OFF
+    id: bore_stop
+    internal: true
+    name: "Borewell Stop"
+    on_turn_on:
+      then:
+        - delay: 1s
+        - switch.turn_off: bore_stop
+
+  - platform: template
+    name: "Bore Well Motor"
+    id: bore_motor_master
+    lambda: return id(bore_state);
+    turn_on_action:
+      - switch.turn_on: bore_start
+      - globals.set:
+          id: bore_state
+          value: 'true'
+      - globals.set:
+          id: bore_source
+          value: '"Home Assistant"'
+      - text_sensor.template.publish:
+          id: bore_motor_source
+          state: !lambda 'return id(bore_source);'
+    turn_off_action:
+      - switch.turn_on: bore_stop
+      - globals.set:
+          id: bore_state
+          value: 'false'
+      - globals.set:
+          id: bore_source
+          value: '"OFF"'
+      - text_sensor.template.publish:
+          id: bore_motor_source
+          state: !lambda 'return id(bore_source);'
+
+
+
+# I2C for ADC
+i2c:
+  - id: adc_bus
+    sda: D2
+    scl: D1
+    scan: true
+
+ads1115:
+  - id: ads1115_sensor
+    address: 0x48
+    i2c_id: adc_bus
+
+# Sensors
+sensor:
+  - platform: ads1115
+    ads1115_id: ads1115_sensor
+    multiplexer: A0_GND
+    id: sct_ain0_biased_voltage
+    name: "SCT Biased Voltage (A0)"
+    update_interval: 100ms
+    gain: 4.096
+    internal: true
+
+  - platform: ct_clamp
+    sensor: sct_ain0_biased_voltage
+    name: "AC Current"
+    id: ac_current
+    update_interval: 500ms
+    sample_duration: 500ms
+    unit_of_measurement: "A"
+    icon: "mdi:current-ac"
+    accuracy_decimals: 2
+    filters:
+      - lambda: return x * 22.94;
+      - lambda: if (x < 1.0) return 0.0; return x;
+      - sliding_window_moving_average:
+          window_size: 3
+          send_every: 1
+    on_value_range:
+      - above: 3.0
+        then:
+          - lambda: |-
+              if (!id(bore_state)) {
+                id(bore_state) = true;
+                id(bore_source) = "Manual";
+                id(bore_motor_source).publish_state("Manual");
+              }
+          - if:   # started inside the 1 h cooldown (panel or HA): warn, then stop
+              condition:
+                lambda: 'return id(bore_cool_left) > 0;'
+              then:
+                - script.execute: bore_cooldown_violation
+      - below: 1.0
+        then:
+          - lambda: |-
+              if (id(bore_mins) > 0) id(bore_cool_left) = (int) id(bore_cooldown_min).state;  // a real run just ended
+              if (id(bore_state)) {
+                id(bore_state) = false;
+                id(bore_source) = "OFF";
+                id(bore_motor_source).publish_state("OFF");
+              }
+ 
+
+  - platform: ads1115
+    multiplexer: A2_GND
+    gain: 4.096
+    name: "ZMPT Raw Voltage"
+    id: zmpt_raw
+    update_interval: 100ms
+    internal: true
+
+  - platform: ct_clamp
+    sensor: zmpt_raw
+    name: "AC Voltage Pre-Calibration"
+    id: ac_voltage_raw_rms
+    update_interval: 500ms
+    sample_duration: 500ms
+    unit_of_measurement: "V"
+    internal: true
+    filters:
+      - sliding_window_moving_average:
+          window_size: 3
+          send_every: 1
+
+  - platform: template
+    name: "AC Voltage"
+    id: ac_voltage
+    unit_of_measurement: "V"
+    icon: "mdi:sine-wave"
+    accuracy_decimals: 1
+    update_interval: 500ms
+    lambda: |-
+      float V1_raw_rms = 0.217;   // Calibrated: 284V reading -> 0.217 raw
+      float V1_actual = 255.0;    // Actual: 255V
+      float measured = id(ac_voltage_raw_rms).state;
+      if (measured < 0.1) return 0.0;
+      return measured * (V1_actual / V1_raw_rms);
+    filters:
+      - sliding_window_moving_average:
+          window_size: 3
+          send_every: 1
+
+  - platform: template
+    name: "Power"
+    id: power
+    unit_of_measurement: "W"
+    icon: "mdi:flash-outline"
+    accuracy_decimals: 1
+    update_interval: 500ms
+    lambda: |-
+      float v = id(ac_voltage).state;
+      float a = id(ac_current).state;
+      if (v < 5.0 || a < 0.05) return 0.0;
+      return (v * a) * 0.90;
+
+text_sensor:
+  - platform: template
+    name: "Water Motor Source"
+    id: water_motor_source
+    icon: "mdi:information-outline"
+
+  - platform: template
+    name: "Bore Motor Source"
+    id: bore_motor_source
+    icon: "mdi:information-outline"
+    lambda: |-
+      return id(bore_source);
+
+# ---- Hard runtime limits (enforced here so they work even if HA / Wi-Fi is down) ----
+# 0 = no limit. Editable from HA (Settings > Devices > Bore - Motor).
+number:
+  - platform: template
+    name: "Bore Max Runtime"
+    id: bore_max_min
+    optimistic: true
+    min_value: 0
+    max_value: 240
+    step: 5
+    initial_value: 60
+    restore_value: true
+    unit_of_measurement: min
+    mode: box
+    entity_category: config
+  - platform: template
+    name: "Bore Cooldown"
+    id: bore_cooldown_min
+    optimistic: true
+    min_value: 0
+    max_value: 240
+    step: 5
+    initial_value: 60
+    restore_value: true
+    unit_of_measurement: min
+    mode: box
+    entity_category: config
+  - platform: template
+    name: "Water Motor Max Runtime"
+    id: water_max_min
+    optimistic: true
+    min_value: 0
+    max_value: 480
+    step: 5
+    initial_value: 180
+    restore_value: true
+    unit_of_measurement: min
+    mode: box
+    entity_category: config
+
+script:
+  # At most 3 stop pulses, 30 s apart, only while current still >= 1 A. Never loops forever.
+  - id: water_limit_event
+    then:
+      - homeassistant.event:
+          event: esphome.motor_limit
+          data:
+            msg: "Water motor hit its max runtime and was switched off."
+  # Warning blink (green LED, unique pattern: 6 fast blinks, pause, 2 long blinks) then stop.
+  - id: bore_cooldown_violation
+    mode: single
+    then:
+      - repeat:
+          count: 6
+          then:
+            - light.turn_on: motor_led
+            - delay: 150ms
+            - light.turn_off: motor_led
+            - delay: 150ms
+      - delay: 600ms
+      - repeat:
+          count: 2
+          then:
+            - light.turn_on: motor_led
+            - delay: 700ms
+            - light.turn_off: motor_led
+            - delay: 400ms
+      - if:   # give the LED back to the water motor
+          condition:
+            lambda: 'return id(water_motor).state;'
+          then:
+            - light.turn_on: motor_led
+      - script.execute:
+          id: bore_force_stop
+          msg: "Bore started within 1 h of last run; sending stop."
+  - id: bore_force_stop
+    mode: single
+    parameters:
+      msg: string
+    then:
+      - homeassistant.event:
+          event: esphome.motor_limit
+          data:
+            msg: !lambda 'return msg;'
+      - repeat:
+          count: 3
+          then:
+            - if:
+                condition:
+                  lambda: 'return id(ac_current).state >= 1.0;'
+                then:
+                  - switch.turn_on: bore_stop
+                  - delay: 30s
+      - if:
+          condition:
+            lambda: 'return id(ac_current).state >= 1.0;'
+          then:
+            - homeassistant.event:
+                event: esphome.motor_stop_failed
+                data:
+                  msg: "Bore still running after 3 stop pulses. Check panel / CT clamp."
+
+interval:
+  - interval: 1min
+    then:
+      - lambda: |-
+          // Bore: trust current only (also catches manual starts at the panel).
+          float a = id(ac_current).state;
+          if (a >= 3.0) id(bore_mins)++;
+          else if (a < 1.0) { id(bore_mins) = 0; id(bore_limit_fired) = false; }
+          int bl = (int) id(bore_max_min).state;
+          if (bl > 0 && id(bore_mins) >= bl && !id(bore_limit_fired)) {
+            id(bore_limit_fired) = true;   // one sequence per run, no repeats
+            id(bore_force_stop).execute("Bore hit its max runtime; sending stop.");
+          }
+          if (id(bore_cool_left) > 0) id(bore_cool_left)--;
+          // Water motor: relay state (no current sensor on it).
+          if (id(water_motor).state) id(water_mins)++; else id(water_mins) = 0;
+          int wl = (int) id(water_max_min).state;
+          if (wl > 0 && id(water_mins) >= wl) {
+            id(water_motor).turn_off();
+            id(water_mins) = 0;
+            // fire HA event via script below
+            id(water_limit_event).execute();
+          }
+  

@@ -1,0 +1,103 @@
+esphome:
+  name: "tank-water-level"
+  friendly_name: "Tank Water Level Monitor"
+
+esp8266:
+  board: nodemcuv2
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret api_key_tank_water_level
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi2_ssid
+  password: !secret wifi2_password
+  fast_connect: true 
+
+switch:
+  - platform: gpio
+    pin: D1
+    id: master_pulse_gate
+    internal: true
+    restore_mode: ALWAYS_OFF
+
+interval:
+  - interval: 5s
+    then:
+      - lambda: |-
+          // 1. Energize: Enable Pullups (using GPIO numbers)
+          pinMode(16, INPUT_PULLUP); // D0 (20%)
+          pinMode(4,  INPUT_PULLUP); // D2 (40%)
+          pinMode(14, INPUT_PULLUP); // D5 (60%)
+          pinMode(12, INPUT_PULLUP); // D6 (80%)
+          pinMode(13, INPUT_PULLUP); // D7 (100%)
+          pinMode(0,  INPUT_PULLUP); // D3 (Bore Flow)
+          pinMode(2,  INPUT_PULLUP); // D4 (Main Motor Flow)
+          
+      - switch.turn_on: master_pulse_gate
+      - delay: 100ms 
+      
+      - lambda: |-
+          // 2. Read. !digitalRead = wet. Publish only when 2 consecutive reads agree (debounce).
+          static int prev[7] = {-1,-1,-1,-1,-1,-1,-1};
+          const int pins[7] = {16, 4, 14, 12, 13, 0, 2};
+          binary_sensor::BinarySensor* s[7] = {id(level_20), id(level_40), id(level_60), id(level_80),
+                                               id(level_100), id(bore_flow_active), id(main_motor_flow_active)};
+          for (int i = 0; i < 7; i++) {
+            int v = !digitalRead(pins[i]);
+            if (v == prev[i]) s[i]->publish_state(v);
+            prev[i] = v;
+          }
+
+      - switch.turn_off: master_pulse_gate
+      
+      - lambda: |-
+          // 3. De-energize: Set to High Impedance (Stops all electrical activity)
+          pinMode(16, INPUT); 
+          pinMode(4,  INPUT);
+          pinMode(14, INPUT);
+          pinMode(12, INPUT);
+          pinMode(13, INPUT);
+          pinMode(0,  INPUT);
+          pinMode(2,  INPUT);
+          ESP_LOGD("custom", "Probes De-energized. Standby mode.");
+
+binary_sensor:
+  - platform: status
+    id: device_status
+    internal: true  
+  - platform: template
+    id: level_20
+    name: "Tank Level 20%"
+    device_class: moisture
+  - platform: template
+    id: level_40
+    name: "Tank Level 40%"
+    device_class: moisture
+  - platform: template
+    id: level_60
+    name: "Tank Level 60%"
+    device_class: moisture
+  - platform: template
+    id: level_80
+    name: "Tank Level 80%"
+    device_class: moisture
+  - platform: template
+    id: level_100
+    name: "Tank Level 100%"
+    device_class: moisture
+  - platform: template
+    id: bore_flow_active
+    name: "Borewell Water Flowing"
+    device_class: moisture
+  - platform: template
+    id: main_motor_flow_active
+    name: "Main Motor Water Flowing"
+    device_class: moisture

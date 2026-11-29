@@ -1,0 +1,37 @@
+# Alert on the S25 Ultra + HA dashboard. continue_on_error: a missing phone must not block the rest.
+water_alert:
+  alias: Water alert
+  fields:
+    message:
+      description: Alert text
+  sequence:
+    - action: persistent_notification.create
+      data:
+        title: Water system
+        message: "{{ message }}"
+    - action: notify.mobile_app_YOUR_PHONE
+      continue_on_error: true
+      data:
+        title: Water system
+        message: "{{ message }}"
+
+# Max 3 stop pulses, 30 s apart, retry only while the motor still draws >= 1 A. Never loops.
+bore_stop:
+  alias: Bore stop (max 3 pulses)
+  mode: single
+  sequence:
+    - repeat:
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.bore_motor_bore_well_motor
+          - wait_template: "{{ states('sensor.bore_motor_ac_current') | float(99) < 1 }}"
+            timeout: 30
+        until: "{{ states('sensor.bore_motor_ac_current') | float(99) < 1 or repeat.index >= 3 }}"
+    - if:
+        - condition: template
+          value_template: "{{ states('sensor.bore_motor_ac_current') | float(99) >= 1 }}"
+      then:
+        - action: script.water_alert
+          data:
+            message: "Bore still running after 3 stop pulses. Check the panel and CT clamp."

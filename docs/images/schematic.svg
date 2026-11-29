@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" width="1000" height="700" font-family="Helvetica,Arial,sans-serif" font-size="13">
+<rect width="1000" height="700" fill="#fff"/>
+<style>.w{stroke:#222;stroke-width:2;fill:none}.t{fill:#222}.b{font-weight:bold;font-size:15px}.s{fill:#666;font-size:12px}.box{stroke:#222;stroke-width:2;fill:#f5f7fa}.pr{stroke:#1a73e8;stroke-width:2;fill:none;stroke-dasharray:5 4}</style>
+<text class="b" x="30" y="34" text-anchor="start">Water tank automation: simplified schematic</text>
+<text class="s" x="30" y="54" text-anchor="start">Hand-drawn original lives in the build notes. Indicator LEDs, decoupling and mains wiring are omitted.</text>
+<text class="b" x="30" y="100" text-anchor="start">1. Probe power gate (tank ESP)</text>
+<path class="w" d="M70 130 H260"/>
+<text class="t" x="30" y="134" text-anchor="start">3V3</text>
+<path class="w" d="M180 130 V150"/>
+<path class="w" d="M110 200 H138"/><path class="w" d="M138 182 V218"/>
+<path class="w" d="M138 192 L162 174 V152"/>
+<path class="w" d="M138 208 L162 226 V248"/>
+<path class="t" d="M162 226 l-4 -11 l-9 6z"/>
+<path class="w" d="M162 152 V152"/>
+<path class="w" d="M162 152 V130"/>
+<path class="w" d="M60 200 H66"/>
+<text class="t" x="30" y="204" text-anchor="start">D1</text>
+<path class="w" d="M66 200 H110"/>
+<text class="s" x="78" y="192" text-anchor="start">10k</text>
+<path class="w" d="M162 248 V290 H300"/>
+<text class="s" x="170" y="272" text-anchor="start">COMMON</text>
+<circle cx="300" cy="290" r="4" fill="#222"/>
+<text class="t" x="310" y="294" text-anchor="start">probe common wire (switched)</text>
+<text class="s" x="180" y="326" text-anchor="start">D1 high turns on the BC547: the common wire is live only during the 100 ms read pulse.</text>
+<text class="b" x="30" y="376" text-anchor="start">2. One probe stage (x5 levels, x2 flow)</text>
+<path class="w" d="M70 400 H470"/>
+<text class="t" x="30" y="404" text-anchor="start">3V3</text>
+<path class="w" d="M150 400 V411.0 l8 4 l-16 8 l16 8 l-16 8 l8 4 V470"/>
+<text class="t" x="164" y="439.0" text-anchor="start">4.7k</text>
+<circle cx="150" cy="470" r="4" fill="#222"/>
+<path class="w" d="M150 470 H260"/>
+<text class="t" x="268" y="474" text-anchor="start">to ESP pin (D0 D2 D5 D6 D7 D3 D4)</text>
+<path class="w" d="M250 540 H278"/><path class="w" d="M278 522 V558"/>
+<path class="w" d="M278 532 L302 514 V492"/>
+<path class="w" d="M278 548 L302 566 V588"/>
+<path class="t" d="M302 566 l-4 -11 l-9 6z"/>
+<path class="w" d="M302 492 V470 H150"/>
+<path class="w" d="M302 588 V640"/><path class="w" d="M280 640 H324"/><path class="w" d="M286 646 H318"/><path class="w" d="M292 652 H312"/>
+<path class="w" d="M250 540 H210"/><circle cx="210" cy="540" r="4" fill="#222"/>
+<path class="w" d="M210 540 V570"/>
+<path class="w" d="M210 570 V581.0 l8 4 l-16 8 l16 8 l-16 8 l8 4 V640"/>
+<text class="t" x="224" y="609.0" text-anchor="start">10k</text>
+<path class="w" d="M190 640 H232"/><path class="w" d="M196 646 H226"/><path class="w" d="M202 652 H220"/>
+<path class="pr" d="M210 540 H110 V580"/>
+<text class="t" x="40" y="584" text-anchor="start">water probe</text>
+<path class="pr" d="M110 600 V640 H60"/>
+<text class="s" x="30" y="664" text-anchor="start">bridged to COMMON by water</text>
+<rect class="box" x="560" y="90" width="400" height="230" rx="8"/>
+<text class="b" x="580" y="118" text-anchor="start">Bore ESP (NodeMCU)</text>
+<rect class="box" x="590" y="140" width="150" height="70" rx="6"/>
+<text class="t" x="665" y="168" text-anchor="middle">ADS1115</text>
+<text class="s" x="665" y="188" text-anchor="middle">I2C ADC</text>
+<path class="w" d="M590 160 H540"/>
+<path class="w" d="M590 190 H540"/>
+<text class="t" x="530" y="164" text-anchor="end">A0: CT clamp (current)</text>
+<text class="t" x="530" y="194" text-anchor="end">A2: ZMPT (voltage)</text>
+<path class="w" d="M740 175 H780"/>
+<text class="s" x="790" y="179" text-anchor="start">to NodeMCU (I2C)</text>
+<text class="b" x="580" y="256" text-anchor="start">Relays (3 ch)</text>
+<text class="t" x="590" y="272" text-anchor="start">D5  ->  bore START</text>
+<text class="t" x="590" y="290" text-anchor="start">D6  ->  bore STOP</text>
+<text class="t" x="590" y="308" text-anchor="start">D7  ->  water motor</text>
+<text class="s" x="580" y="350" text-anchor="start">Start / stop relays are wired across the borewell starter buttons;</text>
+<text class="s" x="580" y="368" text-anchor="start">the water motor relay switches the main-line motor.</text>
+<rect class="box" x="560" y="400" width="400" height="250" rx="8"/>
+<text class="b" x="580" y="428" text-anchor="start">Tank ESP pin map</text>
+<text class="t" x="590" y="456" text-anchor="start">D0</text>
+<text class="t" x="640" y="456" text-anchor="start">level 20%</text>
+<text class="t" x="590" y="478" text-anchor="start">D2</text>
+<text class="t" x="640" y="478" text-anchor="start">level 40%</text>
+<text class="t" x="590" y="500" text-anchor="start">D5</text>
+<text class="t" x="640" y="500" text-anchor="start">level 60%</text>
+<text class="t" x="590" y="522" text-anchor="start">D6</text>
+<text class="t" x="640" y="522" text-anchor="start">level 80%</text>
+<text class="t" x="590" y="544" text-anchor="start">D7</text>
+<text class="t" x="640" y="544" text-anchor="start">level 100%</text>
+<text class="t" x="590" y="566" text-anchor="start">D3</text>
+<text class="t" x="640" y="566" text-anchor="start">borewell flow</text>
+<text class="t" x="590" y="588" text-anchor="start">D4</text>
+<text class="t" x="640" y="588" text-anchor="start">main motor flow</text>
+<text class="t" x="590" y="610" text-anchor="start">D1</text>
+<text class="t" x="640" y="610" text-anchor="start">probe power gate</text>
+</svg>

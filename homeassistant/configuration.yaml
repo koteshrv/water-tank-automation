@@ -1,0 +1,38 @@
+# Loads default set of integrations. Do not remove.
+default_config:
+
+homeassistant:
+#  external_url: https://ha.internal
+#  internal_url: https://ha.internal
+
+# Load frontend themes from the themes folder
+frontend:
+  themes: !include_dir_merge_named themes
+
+lovelace:
+  dashboards:
+    water-dash:
+      mode: yaml
+      title: Water
+      icon: mdi:water
+      show_in_sidebar: true
+      filename: water-dashboard.yaml
+
+automation: !include automations.yaml
+script: !include scripts.yaml
+
+template:
+  - sensor:
+      - name: "Tank Water Level %"
+        unit_of_measurement: "%"
+        icon: mdi:water-percent
+        # unavailable when the tank ESP is offline (instead of showing 0%)
+        availability: "{{ states('binary_sensor.tank_water_level_tank_level_20') not in ['unavailable', 'unknown'] }}"
+        state: >
+          {% if is_state('binary_sensor.tank_water_level_tank_level_100', 'on') %} 100
+          {% elif is_state('binary_sensor.tank_water_level_tank_level_80', 'on') %} 80
+          {% elif is_state('binary_sensor.tank_water_level_tank_level_60', 'on') %} 60
+          {% elif is_state('binary_sensor.tank_water_level_tank_level_40', 'on') %} 40
+          {% elif is_state('binary_sensor.tank_water_level_tank_level_20', 'on') %} 20
+          {% else %} 0
+          {% endif %}

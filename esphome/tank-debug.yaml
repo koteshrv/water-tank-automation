@@ -1,0 +1,60 @@
+# TEMPORARY debug build for tank ESP: probes powered continuously, raw pin logging.
+# Flash by USB, watch logs. Restore with tank-water-level.yaml afterwards.
+esphome:
+  name: "tank-water-level"
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          ESP_LOGW("dbg", "BOOT reset: %s", ESP.getResetInfo().c_str());
+          pinMode(16, INPUT); // GPIO16 has no pullup; floats unless the board pulls it up
+          pinMode(4, INPUT_PULLUP); pinMode(14, INPUT_PULLUP); pinMode(12, INPUT_PULLUP);
+          pinMode(13, INPUT_PULLUP); pinMode(0, INPUT_PULLUP);  pinMode(2, INPUT_PULLUP);
+
+esp8266:
+  board: nodemcuv2
+
+logger:
+  level: DEBUG
+
+debug:   # logs reset reason + heap at boot
+
+wifi:
+  ssid: !secret wifi2_ssid
+  password: !secret wifi2_password
+
+switch:
+  - platform: gpio
+    pin: D1
+    id: master_pulse_gate
+    internal: true
+    restore_mode: ALWAYS_ON   # probes powered continuously
+
+sensor:
+  - platform: adc
+    pin: VCC                  # ESP's own 3.3V rail (A0 unused)
+    name: vcc
+    id: vcc
+    update_interval: 2s
+    accuracy_decimals: 2
+    internal: true
+  - platform: uptime
+    id: up
+    internal: true
+    update_interval: 5s
+
+interval:
+  - interval: 100ms
+    then:
+      - lambda: |-
+          // order: D0 D2 D5 D6 D7 | D3(bore) D4(main). 1 = pin HIGH (dry), 0 = pin LOW (wet)
+          static int last = -1; static uint32_t hb = 0;
+          int pins[7] = {16, 4, 14, 12, 13, 0, 2};
+          int v = 0;
+          for (int i = 0; i < 7; i++) v |= digitalRead(pins[i]) << i;
+          if (v != last || millis() - hb > 5000) {
+            ESP_LOGW("dbg", "t=%us vcc=%.2fV heap=%u pins D0=%d D2=%d D5=%d D6=%d D7=%d | D3=%d D4=%d",
+              (unsigned) (millis()/1000), id(vcc).state, (unsigned) ESP.getFreeHeap(),
+              v&1, (v>>1)&1, (v>>2)&1, (v>>3)&1, (v>>4)&1, (v>>5)&1, (v>>6)&1);
+            last = v; hb = millis();
+          }

@@ -1,0 +1,96 @@
+# Built-in cards only (no custom cards). Phone friendly: cards stack to one column.
+title: Water
+views:
+  - title: Water
+    path: water
+    icon: mdi:water
+    cards:
+      # ---- Warnings (only shown when something is wrong) ----
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: binary_sensor.tank_water_level_tank_level_20
+            state: unavailable
+        card:
+          type: markdown
+          content: "## ⚠️ Tank sensor is OFFLINE\nLevel and flow automations are blind. Check the tank box power / Wi-Fi."
+      - type: conditional
+        conditions:
+          - condition: state
+            entity: sensor.bore_motor_ac_current
+            state: unavailable
+        card:
+          type: markdown
+          content: "## ⚠️ Bore controller is OFFLINE\nCurrent reading and runtime limit are not working."
+
+      # ---- Tank ----
+      - type: gauge
+        entity: sensor.tank_water_level
+        name: Tank level
+        min: 0
+        max: 100
+        needle: true
+        segments:
+          - { from: 0, color: "#db4437" }
+          - { from: 20, color: "#ffa600" }
+          - { from: 40, color: "#039be5" }
+          - { from: 80, color: "#43a047" }
+      - type: grid
+        columns: 5
+        square: false
+        cards:
+          - { type: tile, entity: binary_sensor.tank_water_level_tank_level_100, name: "100%", color: blue, vertical: true }
+          - { type: tile, entity: binary_sensor.tank_water_level_tank_level_80, name: "80%", color: blue, vertical: true }
+          - { type: tile, entity: binary_sensor.tank_water_level_tank_level_60, name: "60%", color: blue, vertical: true }
+          - { type: tile, entity: binary_sensor.tank_water_level_tank_level_40, name: "40%", color: blue, vertical: true }
+          - { type: tile, entity: binary_sensor.tank_water_level_tank_level_20, name: "20%", color: blue, vertical: true }
+
+      # ---- Motors ----
+      - type: grid
+        columns: 2
+        square: false
+        cards:
+          - type: tile
+            entity: switch.bore_motor_bore_well_motor
+            name: Bore motor
+            icon: mdi:water-pump
+            color: green
+            vertical: true
+            tap_action: { action: toggle }
+          - type: tile
+            entity: switch.bore_motor_water_motor
+            name: Water motor
+            icon: mdi:pump
+            color: green
+            vertical: true
+            tap_action: { action: toggle }
+          - { type: tile, entity: binary_sensor.tank_water_level_borewell_water_flowing, name: Bore flow, color: blue, vertical: true }
+          - { type: tile, entity: binary_sensor.tank_water_level_main_motor_water_flowing, name: Main line flow, color: blue, vertical: true }
+
+      - type: entities
+        title: Bore power
+        entities:
+          - { entity: sensor.bore_motor_ac_current, name: Current }
+          - { entity: sensor.bore_motor_power, name: Power }
+          - { entity: sensor.bore_motor_ac_voltage, name: Voltage }
+          - { entity: sensor.bore_motor_bore_motor_source, name: Bore started by }
+          - { entity: sensor.bore_motor_water_motor_source, name: Water motor started by }
+
+      - type: entities
+        title: Safety limits (minutes, 0 = off)
+        entities:
+          - { entity: number.bore_motor_bore_max_runtime, name: Bore max runtime }
+          - { entity: number.bore_motor_water_motor_max_runtime, name: Water motor max runtime }
+
+      # ---- History ----
+      - type: history-graph
+        title: Tank level (24 h)
+        hours_to_show: 24
+        entities:
+          - sensor.tank_water_level
+      - type: history-graph
+        title: Bore current and power (12 h)
+        hours_to_show: 12
+        entities:
+          - sensor.bore_motor_ac_current
+          - sensor.bore_motor_power
